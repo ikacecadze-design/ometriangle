@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ometriangle — Less awkward. More people.</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 29 27H3z' fill='%238b5cf6'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={theme:{extend:{fontFamily:{display:['"Bricolage Grotesque"','sans-serif'],sans:['"DM Sans"','sans-serif']},colors:{ink:'#09090d',panel:'#14141c',line:'#26263a',violet:'#8b5cf6',pink:'#ff3d9a',blue:'#4f8cff'}}}}</script>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<style>
+html,body,#root{height:100%}body{background:#09090d;color:#fff;font-family:'DM Sans',sans-serif}
+.glow{background:radial-gradient(60% 50% at 50% 0%,rgba(139,92,246,.22),transparent 70%),radial-gradient(40% 40% at 90% 10%,rgba(255,61,154,.12),transparent 70%)}
+.spin{animation:spin 1.6s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.pulse{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{opacity:.35;transform:scale(.92)}}
+.pop{animation:pop .25s ease-out}@keyframes pop{from{opacity:0;transform:scale(.97)}}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #ff3d9a;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const { useState, useEffect, useRef } = React;
+const html = htm.bind(React.createElement);
+const clientId = localStorage.getItem('om_cid') || (localStorage.setItem('om_cid', crypto.randomUUID()), localStorage.getItem('om_cid'));
+
+const LEGAL = {
+  Terms: 'You must be 18 or older. You are responsible for what you share. Do not harass, threaten, expose yourself, share illegal content, or record others without consent. We may remove access at any time. [Replace with counsel-reviewed Terms of Service before launch.]',
+  Privacy: 'Video and audio travel directly between participants (peer-to-peer) and are not recorded by Ometriangle. We store only a random device ID, reports, blocks and bans needed for moderation. Nicknames and tags are held in memory while you are connected. [Replace with a counsel-reviewed Privacy Policy before launch.]',
+  Guidelines: 'Be respectful. No nudity or sexual content. No hate, harassment, or threats. No minors. No sharing personal details of others. Use Report and Block whenever something feels wrong; leaving with Next is always fine.'
+};
+
+function Logo({ size = 28 }) {
+  return html`<svg width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ff3d9a"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><path d="M16 4 29 27H3z" fill="none" stroke="url(#g)" stroke-width="3" stroke-linejoin="round"/><circle cx="16" cy="4" r="3" fill="#4f8cff"/><circle cx="29" cy="27" r="3" fill="#ff3d9a"/><circle cx="3" cy="27" r="3" fill="#8b5cf6"/></svg>`;
+}
+
+// Mini diagram on each size card: dots arranged as the chat layout.
+function Dots({ n, active }) {
+  const pos = n === 3 ? [[50, 14], [20, 56], [80, 56]] : [[24, 22], [76, 22], [24, 58], [76, 58]];
+  const col = ['#4f8cff', '#8b5cf6', '#ff3d9a', '#ffffff'];
+  return html`<svg viewBox="0 0 100 72" class="w-24 h-[68px]" aria-hidden="true">
+    ${n === 3 && html`<path d="M50 14 20 56H80z" fill="none" stroke="#8b5cf6" stroke-opacity=".5"/>`}
+    ${n === 4 && html`<path d="M24 22H76V58H24z" fill="none" stroke="#8b5cf6" stroke-opacity=".5"/>`}
+    ${pos.map((p, i) => html`<circle key=${i} cx=${p[0]} cy=${p[1]} r="8" fill=${col[i]} class=${active ? 'pulse' : ''} style=${{ animationDelay: i * 0.25 + 's' }}/>`)}</svg>`;
+}
+
+function Tile({ label, stream, muted, you, status, children, className = '' }) {
+  const ref = useRef();
+  useEffect(() => { if (ref.current) ref.current.srcObject = stream || null; }, [stream]);
+  return html`<div class=${'relative overflow-hidden rounded-2xl bg-panel pop min-h-0 ' + (you ? 'ring-2 ring-violet ' : 'ring-1 ring-line ') + className}>
+    <video ref=${ref} autoplay playsinline muted=${muted} class=${'w-full h-full object-cover ' + (you ? '-scale-x-100' : '')}></video>
+    ${!stream && html`<div class="absolute inset-0 grid place-items-center text-sm text-white/60">Connecting…</div>`}
+    <div class="absolute left-2 bottom-2 flex items-center gap-2 text-xs bg-black/60 backdrop-blur rounded-full px-3 py-1">
+      <span class=${'w-2 h-2 rounded-full ' + (you ? 'bg-violet' : status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400')}></span>${label}${you ? ' (you)' : ''}</div>
+    ${children}</div>`;
+}
+
+function Modal({ title, onClose }) {
+  return html`<div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" onClick=${onClose}>
+    <div class="max-w-md rounded-2xl bg-panel ring-1 ring-line p-6 pop" onClick=${(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+      <h2 class="font-display text-2xl mb-3">${title}</h2><p class="text-white/70 leading-relaxed">${LEGAL[title]}</p>
+      <button onClick=${onClose} class="mt-5 rounded-full bg-white text-black px-5 py-2 font-medium">Close</button></div></div>`;
+}
+
+function App() {
+  const [screen, setScreen] = useState('home');
+  const [size, setSize] = useState(3);
+  const [nick, setNick] = useState('');
+  const [tags, setTags] = useState('');
+  const [adult, setAdult] = useState(false);
+  const [error, setError] = useState('');
+  const [online, setOnline] = useState(0);
+  const [peers, setPeers] = useState({});
+  const [msgs, setMsgs] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [mic, setMic] = useState(true);
+  const [cam, setCam] = useState(true);
+  const [local, setLocal] = useState(null);
+  const [legal, setLegal] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [toast, setToast] = useState('');
+  const S = useRef({}); // socket, pcs, localStream, ice, pending, form
+
+  const say = (t) => { setToast(t); clearTimeout(S.current.tt); S.current.tt = setTimeout(() => setToast(''), 3500); };
+  S.current.form = { size, nick, tags, adult };
+
+  function closePeer(id) {
+    S.current.pcs[id]?.close(); delete S.current.pcs[id]; delete S.current.pending[id];
+    setPeers((p) => { const n = { ...p }; delete n[id]; return n; });
+  }
+  function closeAll() { Object.keys(S.current.pcs).forEach(closePeer); setPeers({}); setMsgs([]); }
+
+  function makePc(id, initiate) {
+    const s = S.current;
+    const pc = new RTCPeerConnection({ iceServers: s.ice });
+    s.pcs[id] = pc; s.pending[id] = [];
+    s.localStream.getTracks().forEach((t) => pc.addTrack(t, s.localStream));
+    pc.onicecandidate = (e) => e.candidate && s.socket.emit('signal', { to: id, data: { candidate: e.candidate } });
+    pc.ontrack = (e) => setPeers((p) => ({ ...p, [id]: { ...p[id], stream: e.streams[0] } }));
+    pc.onconnectionstatechange = () => setPeers((p) => p[id] ? { ...p, [id]: { ...p[id], status: pc.connectionState } } : p);
+    if (initiate) pc.createOffer().then((o) => pc.setLocalDescription(o)).then(() => s.socket.emit('signal', { to: id, data: { sdp: pc.localDescription } }));
+    return pc;
+  }
+
+  useEffect(() => {
+    const s = S.current; s.pcs = {}; s.pending = {};
+    fetch('/config').then((r) => r.json()).then((c) => (s.ice = c.iceServers));
+    const socket = (s.socket = io({ auth: { clientId } }));
+    socket.on('connect_error', (e) => setError(e.message === 'banned' ? 'This device has been removed from Ometriangle.' : 'Cannot reach the server. Retrying…'));
+    socket.on('connect', () => setError(''));
+    socket.on('online', setOnline);
+    socket.on('notice', say);
+    socket.on('banned', () => { setError('This device has been removed from Ometriangle.'); goHome(); });
+    socket.on('matched', ({ peers: list }) => {
+      closeAll();
+      const m = {}; list.forEach((p) => (m[p.id] = { nick: p.nick, status: 'connecting' }));
+      setPeers(m); setScreen('room');
+      setMsgs([{ sys: true, text: 'You are connected. Say hi!' }]);
+      list.forEach((p) => makePc(p.id, p.initiate));
+    });
+    socket.on('signal', async ({ from, data }) => {
+      const pc = s.pcs[from] || makePc(from, false);
+      try {
+        if (data.sdp) {
+          await pc.setRemoteDescription(data.sdp);
+          (s.pending[from] || []).forEach((c) => pc.addIceCandidate(c)); s.pending[from] = [];
+          if (data.sdp.type === 'offer') { await pc.setLocalDescription(await pc.createAnswer()); socket.emit('signal', { to: from, data: { sdp: pc.localDescription } }); }
+        } else if (data.candidate) {
+          pc.remoteDescription ? await pc.addIceCandidate(data.candidate) : s.pending[from].push(data.candidate);
+        }
+      } catch (e) { console.warn(e); }
+    });
+    socket.on('peer-left', ({ id, remaining }) => {
+      closePeer(id);
+      setMsgs((m) => [...m, { sys: true, text: remaining > 0 ? 'Someone left. You can keep chatting or press Next.' : 'Everyone else left. Press Next to find a new group.' }]);
+    });
+    socket.on('chat', (m) => { setMsgs((x) => [...x, m]); });
+    return () => socket.close();
+  }, []);
+
+  async function start() {
+    setError('');
+    if (!adult) return setError('Please confirm you are 18 or older to continue.');
+    try {
+      if (!S.current.localStream) {
+        S.current.localStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: { echoCancellation: true, noiseSuppression: true } });
+        setLocal(S.current.localStream); setMic(true); setCam(true);
+      }
+    } catch (e) {
+      return setError('Ometriangle needs camera and microphone access. Allow both in your browser’s address bar, then press Start Chatting again.');
+    }
+    queue();
+  }
+  function queue() {
+    const f = S.current.form;
+    closeAll(); setScreen('queue');
+    S.current.socket.emit('join-queue', { size: f.size, nick: f.nick, adult: f.adult, tags: f.tags.split(',') });
+  }
+  function goHome() {
+    const s = S.current; s.socket?.emit('leave-queue'); s.socket?.emit('leave-room');
+    closeAll(); s.localStream?.getTracks().forEach((t) => t.stop()); s.localStream = null; setLocal(null); setScreen('home');
+  }
+  function cancelQueue() { S.current.socket.emit('leave-queue'); setScreen('home'); }
+  function toggle(kind) {
+    const t = S.current.localStream?.[kind === 'mic' ? 'getAudioTracks' : 'getVideoTracks']()[0]; if (!t) return;
+    t.enabled = !t.enabled; kind === 'mic' ? setMic(t.enabled) : setCam(t.enabled);
+  }
+  function send(e) {
+    e.preventDefault(); const t = draft.trim(); if (!t) return;
+    S.current.socket.emit('chat', t); setMsgs((m) => [...m, { me: true, text: t }]); setDraft('');
+  }
+  function report(id) {
+    const reason = prompt('What happened? (nudity, harassment, underage, spam, other)'); if (reason === null) return;
+    S.current.socket.emit('report', { peerId: id, reason });
+  }
+  function block(id) {
+    S.current.socket.emit('block', { peerId: id });
+    S.current.pcs[id]?.getReceivers().forEach((r) => r.track && (r.track.enabled = false));
+    setPeers((p) => ({ ...p, [id]: { ...p[id], blocked: true } }));
+  }
+
+  const Btn = ({ on = true, off, onClick, label, danger, children }) => html`<button onClick=${onClick} aria-label=${label} title=${label}
+    class=${'h-12 px-5 rounded-full font-medium transition active:scale-95 ' + (danger ? 'bg-pink text-white hover:brightness-110' : on ? 'bg-white/10 hover:bg-white/20' : 'bg-white text-black')}>${children}</button>`;
+
+  // ---------------- HOME ----------------
+  if (screen === 'home') return html`<div class="min-h-full glow flex flex-col">
+    <header class="flex items-center justify-between px-5 sm:px-10 py-5"><div class="flex items-center gap-2 font-display text-xl font-bold"><${Logo}/>Ometriangle</div>
+      <span class="text-sm text-white/50">${online > 0 ? online + ' online' : ''}</span></header>
+    <main class="flex-1 w-full max-w-4xl mx-auto px-5 pt-8 pb-12 text-center">
+      <h1 class="font-display font-extrabold text-4xl sm:text-6xl leading-[1.05] tracking-tight">Less awkward.<br/>More people.<br/>Better conversations.</h1>
+      <p class="mt-5 text-lg text-white/65">Meet strangers. Make connections. Join the conversation.</p>
+      <div class="mt-10 grid sm:grid-cols-2 gap-4" role="radiogroup" aria-label="Group size">
+        ${[[3, '3 People', 'Meet two strangers.'], [4, '4 People', 'Meet three strangers.']].map(([n, t, d]) => html`
+          <button key=${n} role="radio" aria-checked=${size === n} onClick=${() => setSize(n)}
+            class=${'rounded-3xl p-6 flex flex-col items-center gap-3 transition text-center ' + (size === n ? 'bg-panel ring-2 ring-violet shadow-[0_0_50px_-12px_#8b5cf6] scale-[1.02]' : 'bg-panel/60 ring-1 ring-line hover:ring-white/30')}>
+            <${Dots} n=${n} active=${size === n}/><span class="font-display text-2xl font-bold">${t}</span><span class="text-white/60">${d}</span></button>`)}
+      </div>
+      <div class="mt-6 grid sm:grid-cols-2 gap-3 text-left">
+        <label class="block text-sm text-white/60">Nickname (optional)<input maxlength="20" value=${nick} onInput=${(e) => setNick(e.target.value)} placeholder="Guest" class="mt-1 w-full rounded-xl bg-panel ring-1 ring-line px-4 py-3 text-white"/></label>
+        <label class="block text-sm text-white/60">Interests (optional, comma-separated)<input maxlength="80" value=${tags} onInput=${(e) => setTags(e.target.value)} placeholder="music, startups, football" class="mt-1 w-full rounded-xl bg-panel ring-1 ring-line px-4 py-3 text-white"/></label>
+      </div>
+      <label class="mt-5 flex items-start gap-3 text-left text-sm text-white/70 cursor-pointer"><input type="checkbox" checked=${adult} onChange=${(e) => setAdult(e.target.checked)} class="mt-1 w-4 h-4 accent-violet"/>
+        <span>I am 18 or older and agree to the <button class="underline" onClick=${() => setLegal('Terms')}>Terms</button> and <button class="underline" onClick=${() => setLegal('Guidelines')}>Community Guidelines</button>.</span></label>
+      ${error && html`<p role="alert" class="mt-4 text-pink text-sm">${error}</p>`}
+      <button onClick=${start} class="mt-6 w-full sm:w-auto rounded-full bg-gradient-to-r from-violet to-pink px-12 py-4 text-lg font-bold shadow-lg shadow-violet/30 hover:brightness-110 active:scale-95 transition">Start Chatting</button>
+      <section class="mt-16 grid sm:grid-cols-3 gap-6 text-left text-sm text-white/65">
+        <div><h3 class="font-display text-white text-lg mb-1">Pick a group size</h3>Choose 3 or 4 people. You only match with people who chose the same.</div>
+        <div><h3 class="font-display text-white text-lg mb-1">Allow your camera</h3>Your browser asks once. Video goes straight between you and the group.</div>
+        <div><h3 class="font-display text-white text-lg mb-1">Talk, then press Next</h3>Not feeling it? Next finds a new group instantly. Report or block anyone.</div>
+      </section>
+    </main>
+    <footer class="px-5 py-6 text-center text-sm text-white/50 flex justify-center gap-6">
+      ${['Terms', 'Privacy', 'Guidelines'].map((k) => html`<button key=${k} class="hover:text-white" onClick=${() => setLegal(k)}>${k === 'Terms' ? 'Terms of Service' : k === 'Privacy' ? 'Privacy Policy' : 'Community Guidelines'}</button>`)}</footer>
+    ${legal && html`<${Modal} title=${legal} onClose=${() => setLegal(null)}/>`}</div>`;
+
+  // ---------------- QUEUE ----------------
+  if (screen === 'queue') return html`<div class="min-h-full glow grid place-items-center text-center px-6">
+    <div class="pop"><div class="relative w-28 h-28 mx-auto"><div class="absolute inset-0 spin"><${Logo} size=${112}/></div></div>
+      <h2 class="font-display text-3xl font-bold mt-8">Finding ${size - 1} other ${size - 1 === 1 ? 'person' : 'people'}…</h2>
+      <p class="text-white/60 mt-2">Waiting for a ${size}-person group. ${online > 1 ? online + ' people online.' : ''}</p>
+      <button onClick=${cancelQueue} class="mt-8 rounded-full bg-white/10 hover:bg-white/20 px-8 py-3 font-medium">Cancel</button></div></div>`;
+
+  // ---------------- ROOM ----------------
+  const ids = Object.keys(peers); const total = ids.length + 1;
+  const layout = total === 4 ? 'grid-cols-2 grid-rows-2' : total === 3 ? 'grid-cols-2 grid-rows-2' : total === 2 ? 'grid-cols-1 sm:grid-cols-2 grid-rows-2 sm:grid-rows-1' : 'grid-cols-1';
+  const connected = ids.filter((i) => peers[i].status === 'connected').length;
+  const statusText = ids.length === 0 ? 'Waiting' : connected === ids.length ? 'Connected' : 'Connecting…';
+  return html`<div class="h-full flex flex-col lg:flex-row gap-3 p-3 bg-ink">
+    <div class="flex-1 min-h-0 flex flex-col gap-3">
+      <div class="flex items-center justify-between px-1"><div class="flex items-center gap-2 font-display font-bold"><${Logo} size=${22}/>Ometriangle</div>
+        <div class="flex items-center gap-2 text-sm text-white/70"><span class=${'w-2 h-2 rounded-full ' + (statusText === 'Connected' ? 'bg-emerald-400' : 'bg-amber-400 pulse')}></span>${statusText} · ${size}-person room</div></div>
+      <div class=${'flex-1 min-h-0 grid gap-3 ' + layout}>
+        <${Tile} you stream=${local} muted label=${nick || 'You'} className=${total === 3 ? 'col-span-2' : ''}>${!cam && html`<div class="absolute inset-0 bg-panel grid place-items-center text-white/60">Camera off</div>`}<//>
+        ${ids.map((id) => peers[id].blocked
+          ? html`<div key=${id} class="rounded-2xl bg-panel ring-1 ring-line grid place-items-center text-white/50 text-sm">Blocked participant</div>`
+          : html`<${Tile} key=${id} stream=${peers[id].stream} label=${peers[id].nick} status=${peers[id].status}>
+              <div class="absolute right-2 top-2 flex gap-2">
+                <button onClick=${() => report(id)} class="text-xs rounded-full bg-black/60 hover:bg-pink px-3 py-1.5 backdrop-blur">Report</button>
+                <button onClick=${() => block(id)} class="text-xs rounded-full bg-black/60 hover:bg-pink px-3 py-1.5 backdrop-blur">Block</button></div><//>`)}
+        ${ids.length === 0 && html`<div class="rounded-2xl ring-1 ring-line grid place-items-center text-white/60 text-center p-6">Everyone else has left.<br/>Press Next to find a new group.</div>`}
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2 pb-[env(safe-area-inset-bottom)]">
+        <${Btn} on=${mic} onClick=${() => toggle('mic')} label="Toggle microphone">${mic ? 'Mic on' : 'Mic off'}<//>
+        <${Btn} on=${cam} onClick=${() => toggle('cam')} label="Toggle camera">${cam ? 'Camera on' : 'Camera off'}<//>
+        <${Btn} onClick=${queue} label="Leave this group and find a new one">Next<//>
+        <${Btn} danger onClick=${goHome} label="Leave chat">Leave<//>
+        <button class="lg:hidden h-12 px-5 rounded-full bg-white/10" onClick=${() => setChatOpen(!chatOpen)}>${chatOpen ? 'Hide chat' : 'Chat'}</button>
+      </div></div>
+    <aside class=${(chatOpen ? 'flex' : 'hidden') + ' lg:flex w-full lg:w-80 h-64 lg:h-auto flex-col rounded-2xl bg-panel ring-1 ring-line min-h-0'}>
+      <div class="flex-1 overflow-y-auto p-3 space-y-2 text-sm" ref=${(el) => el && (el.scrollTop = el.scrollHeight)}>
+        ${msgs.map((m, i) => html`<div key=${i} class=${m.sys ? 'text-center text-white/45 text-xs py-1' : m.me ? 'text-right' : ''}>
+          ${!m.sys && html`<div class="text-xs text-white/45">${m.me ? 'You' : m.nick}</div>`}
+          ${m.sys ? m.text : html`<span class=${'inline-block rounded-2xl px-3 py-2 max-w-full break-words ' + (m.me ? 'bg-violet' : 'bg-white/10')}>${m.text}</span>`}</div>`)}</div>
+      <form onSubmit=${send} class="p-2 flex gap-2 border-t border-line"><input value=${draft} onInput=${(e) => setDraft(e.target.value)} maxlength="300" placeholder="Type a message" aria-label="Message" class="flex-1 min-w-0 rounded-full bg-ink px-4 py-2.5 ring-1 ring-line"/>
+        <button class="rounded-full bg-gradient-to-r from-violet to-pink px-4 font-medium">Send</button></form></aside>
+    ${toast && html`<div role="status" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full bg-white text-black px-5 py-2 text-sm pop">${toast}</div>`}
+  </div>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
