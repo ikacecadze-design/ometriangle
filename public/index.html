@@ -52,7 +52,7 @@ function Dots({ n, active }) {
 
 function Tile({ label, stream, muted, you, status, children, className = '' }) {
   const ref = useRef();
-  useEffect(() => { if (ref.current) ref.current.srcObject = stream || null; }, [stream]);
+  useEffect(() => { const v = ref.current; if (!v) return; v.srcObject = stream || null; v.muted = !!muted; if (stream) v.play().catch(() => {}); }, [stream]);
   return html`<div class=${'relative overflow-hidden rounded-2xl bg-panel pop min-h-0 ' + (you ? 'ring-2 ring-violet ' : 'ring-1 ring-line ') + className}>
     <video ref=${ref} autoplay playsinline muted=${muted} class=${'w-full h-full object-cover ' + (you ? '-scale-x-100' : '')}></video>
     ${!stream && html`<div class="absolute inset-0 grid place-items-center text-sm text-white/60">Connecting…</div>`}
